@@ -53,7 +53,7 @@ class FerrySpeedCalculatorTest {
         way.setTag("motorcar", "yes");
         way.setTag("bicycle", "no");
         // Provide the duration value in seconds:
-        way.setTag("way_distance", 50000.0);
+        way.setTag("way_distance_2d", 50000.0);
         way.setTag("speed_from_duration", 50 / (35.0 / 60));
         edgeIntAccess = new ArrayEdgeIntAccess(1);
         // calculate speed from tags: speed_from_duration * 1.4 (+ rounded using the speed factor)
@@ -64,7 +64,7 @@ class FerrySpeedCalculatorTest {
         way = new ReaderWay(1);
         way.setTag("route", "ferry");
         way.setTag("motorcar", "yes");
-        way.setTag("way_distance", 100.0);
+        way.setTag("way_distance_2d", 100.0);
         way.setTag("speed_from_duration", 0.1 / (12.0 / 60));
 
         // we can't store 0.5km/h, but we expect the lowest possible speed

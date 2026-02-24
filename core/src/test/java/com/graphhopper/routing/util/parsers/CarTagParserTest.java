@@ -486,7 +486,7 @@ public class CarTagParserTest {
         way.setTag("motorcar", "yes");
         way.setTag("bicycle", "no");
         // Provide the duration value in seconds:
-        way.setTag("way_distance", 50000.0);
+        way.setTag("way_distance_2d", 50000.0);
         way.setTag("speed_from_duration", 50 / (35.0 / 60));
         assertTrue(parser.getAccess(way).isFerry());
 
@@ -494,7 +494,7 @@ public class CarTagParserTest {
         way = new ReaderWay(1);
         way.setTag("route", "ferry");
         way.setTag("motorcar", "yes");
-        way.setTag("way_distance", 100.0);
+        way.setTag("way_distance_2d", 100.0);
         way.setTag("speed_from_duration", 0.1 / (12.0 / 60));
         assertTrue(parser.getAccess(way).isFerry());
 
