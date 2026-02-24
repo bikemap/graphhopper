@@ -25,7 +25,7 @@ public class FerrySpeedCalculator implements TagParser {
         //       2) When the ferry speed is larger than the maximum speed of the encoder (like 15km/h for foot) the
         //          ferry speed will be faster than what we can store.
 
-        // OSMReader adds the artificial 'speed_from_duration' and 'way_distance' tags that we can
+        // OSMReader adds the artificial 'speed_from_duration' and 'way_distance_2d' tags that we can
         // use to set the ferry speed. Otherwise we need to use fallback values.
         double speedInKmPerHour = way.getTag("speed_from_duration", Double.NaN);
         if (!Double.isNaN(speedInKmPerHour)) {
