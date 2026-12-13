@@ -18,18 +18,22 @@
 package com.graphhopper.routing.util;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.graphhopper.jackson.Jackson;
 import com.graphhopper.routing.ev.*;
 import com.graphhopper.storage.IntsRef;
 import com.graphhopper.storage.StorableProperties;
 import com.graphhopper.util.Constants;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -42,6 +46,7 @@ import java.util.stream.Collectors;
  * @author Nop
  */
 public class EncodingManager implements EncodedValueLookup {
+    private static final Logger LOGGER = LoggerFactory.getLogger(EncodingManager.class);
     private final LinkedHashMap<String, EncodedValue> encodedValueMap;
     private final LinkedHashMap<String, EncodedValue> turnEncodedValueMap;
     private int bytesForFlags;
@@ -53,6 +58,7 @@ public class EncodingManager implements EncodedValueLookup {
         properties.put("graph.em.ints_for_turn_cost_flags", encodingManager.intsForTurnCostFlags);
         properties.put("graph.encoded_values", encodingManager.toEncodedValuesAsString());
         properties.put("graph.turn_encoded_values", encodingManager.toTurnEncodedValuesAsString());
+        properties.put("graph.em.enum_order", encodingManager.enumOrderAsString());
     }
 
     public static EncodingManager fromProperties(StorableProperties properties) {
@@ -73,6 +79,7 @@ public class EncodingManager implements EncodedValueLookup {
             if (encodedValues.put(encodedValue.getName(), encodedValue) != null)
                 throw new IllegalStateException("Duplicate encoded value name: " + encodedValue.getName() + " in: graph.encoded_values=" + encodedValueStr);
         });
+        restoreEnumOrder(properties, encodedValues);
 
         String turnEncodedValueStr = properties.get("graph.turn_encoded_values");
         ArrayNode tevList = deserializeEncodedValueList(turnEncodedValueStr);
@@ -86,6 +93,34 @@ public class EncodingManager implements EncodedValueLookup {
         return new EncodingManager(getIntegerProperty(properties, "graph.em.bytes_for_flags"), getIntegerProperty(properties, "graph.em.ints_for_turn_cost_flags"), encodedValues,
                 turnEncodedValues
         );
+    }
+
+    private static void restoreEnumOrder(StorableProperties properties, Map<String, EncodedValue> encodedValues) {
+        String enumOrderStr = properties.get("graph.em.enum_order");
+        if (enumOrderStr.isEmpty()) {
+            LOGGER.warn("The graph in '" + properties.getDirectory().getLocation() + "' was imported by a version that did not store the order of enum values. " +
+                    "If an enum has changed since then, its values are read wrong, e.g. road_environment. Run a new import.");
+            return;
+        }
+        try {
+            Map<String, List<String>> enumOrder = Jackson.newObjectMapper().readValue(enumOrderStr, new TypeReference<>() {
+            });
+            enumOrder.forEach((name, order) -> ((EnumEncodedValue<?>) encodedValues.get(name)).setStoredOrder(order));
+        } catch (JsonProcessingException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private String enumOrderAsString() {
+        Map<String, List<String>> enumOrder = new LinkedHashMap<>();
+        for (EncodedValue encodedValue : encodedValueMap.values())
+            if (encodedValue instanceof EnumEncodedValue<?> enumEncodedValue)
+                enumOrder.put(encodedValue.getName(), enumEncodedValue.getStoredOrder());
+        try {
+            return Jackson.newObjectMapper().writeValueAsString(enumOrder);
+        } catch (JsonProcessingException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static int getIntegerProperty(StorableProperties properties, String key) {

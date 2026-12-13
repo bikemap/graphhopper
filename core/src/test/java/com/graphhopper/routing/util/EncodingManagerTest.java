@@ -21,10 +21,15 @@ import com.graphhopper.routing.ev.*;
 import com.graphhopper.routing.util.parsers.BikeAccessParser;
 import com.graphhopper.routing.util.parsers.CarAccessParser;
 import com.graphhopper.routing.util.parsers.FootAccessParser;
+import com.graphhopper.storage.RAMDirectory;
+import com.graphhopper.storage.StorableProperties;
 import com.graphhopper.util.PMap;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -76,6 +81,44 @@ public class EncodingManagerTest {
                 .build();
         // only for bike+hike there is access+'speed'
         assertEquals(Arrays.asList("bike", "hike"), em.getVehicles());
+    }
+
+    @Test
+    public void graphKeepsItsEnumValuesIfTheEnumChanged() {
+        // as in graphs that were imported before CYCLE_SMOOTHNESS_GOOD was inserted before BICYCLE_YES
+        List<String> orderAtImport = Stream.of(RoadEnvironment.values()).filter(e -> e != RoadEnvironment.CYCLE_SMOOTHNESS_GOOD).map(Enum::name).toList();
+        EdgeIntAccess edgeIntAccess = new ArrayEdgeIntAccess(1);
+        StorableProperties properties = storeRoadEnvironment(orderAtImport, RoadEnvironment.BICYCLE_NO, edgeIntAccess);
+        assertTrue(properties.get("graph.em.enum_order").contains("\"CYCLE_SHARE_BUSWAY\",\"BICYCLE_YES\""));
+
+        EnumEncodedValue<RoadEnvironment> loaded = EncodingManager.fromProperties(properties)
+                .getEnumEncodedValue(RoadEnvironment.KEY, RoadEnvironment.class);
+        assertEquals(RoadEnvironment.BICYCLE_NO, loaded.getEnum(false, 0, edgeIntAccess));
+        assertEquals(RoadEnvironment.values().length, Set.of(loaded.getValues()).size());
+
+        // this is what happened without the stored order
+        properties.remove("graph.em.enum_order");
+        loaded = EncodingManager.fromProperties(properties).getEnumEncodedValue(RoadEnvironment.KEY, RoadEnvironment.class);
+        assertEquals(RoadEnvironment.BICYCLE_YES, loaded.getEnum(false, 0, edgeIntAccess));
+    }
+
+    @Test
+    public void graphWithUnknownEnumValueIsRejected() {
+        StorableProperties properties = storeRoadEnvironment(Stream.of(RoadEnvironment.values()).map(Enum::name).toList(),
+                RoadEnvironment.ROAD, new ArrayEdgeIntAccess(1));
+        properties.put("graph.em.enum_order", "{\"road_environment\":[\"OTHER\",\"FROM_THE_FUTURE\"]}");
+        IllegalStateException ex = assertThrows(IllegalStateException.class, () -> EncodingManager.fromProperties(properties));
+        assertTrue(ex.getMessage().contains("road_environment"), ex.getMessage());
+    }
+
+    private StorableProperties storeRoadEnvironment(List<String> order, RoadEnvironment value, EdgeIntAccess edgeIntAccess) {
+        EnumEncodedValue<RoadEnvironment> enc = RoadEnvironment.create();
+        EncodingManager em = EncodingManager.start().add(enc).build();
+        enc.setStoredOrder(order);
+        enc.setEnum(false, 0, edgeIntAccess, value);
+        StorableProperties properties = new StorableProperties(new RAMDirectory());
+        EncodingManager.putEncodingManagerIntoProperties(em, properties);
+        return properties;
     }
 
 }
