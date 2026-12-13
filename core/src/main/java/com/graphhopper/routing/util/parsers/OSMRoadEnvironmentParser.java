@@ -47,7 +47,7 @@ public class OSMRoadEnvironmentParser implements TagParser {
             roadEnvironment = BRIDGE;
         else if (readerWay.hasTag("tunnel") && !readerWay.hasTag("tunnel", "no"))
             roadEnvironment = TUNNEL;
-        else if (readerWay.hasTag("ford") || readerWay.hasTag("highway", "ford"))
+        else if (readerWay.hasTag("ford") || readerWay.hasTag("highway", "ford") || isFordBarrierEdge(readerWay))
             roadEnvironment = FORD;
         else if (readerWay.hasTag("cycleway", "lane") || readerWay.hasTag("cycleway:both:lane") || readerWay.hasTag("cycleway:both") && readerWay.hasTag("highway"))
             roadEnvironment = CYCLE_BOTH_LANE;
@@ -121,18 +121,18 @@ public class OSMRoadEnvironmentParser implements TagParser {
             roadEnvironment = MTB_SCALE;
         else if (readerWay.hasTag("bicycle_road"))
             roadEnvironment = BICYCLE_ROAD;
-        else {
-            List<Map<String, Object>> nodeTags = readerWay.getTag("node_tags", Collections.emptyList());
-            // a barrier edge has the restriction in both nodes and the tags are the same
-            if (readerWay.hasTag("gh:barrier_edge") && nodeTags.get(0).containsKey("ford"))
-                roadEnvironment = FORD;
-            else if (readerWay.hasTag("highway", "construction") || readerWay.hasTag("construction", "cycleway") || readerWay.hasTag("construction", "yes"))
-                roadEnvironment = CONSTRUCTION;
-            else if (readerWay.hasTag("highway"))
-                roadEnvironment = ROAD;
-        }
+        else if (readerWay.hasTag("highway", "construction") || readerWay.hasTag("construction", "cycleway") || readerWay.hasTag("construction", "yes"))
+            roadEnvironment = CONSTRUCTION;
+        else if (readerWay.hasTag("highway"))
+            roadEnvironment = ROAD;
 
         if (roadEnvironment != OTHER)
             roadEnvEnc.setEnum(false, edgeId, edgeIntAccess, roadEnvironment);
+    }
+
+    private static boolean isFordBarrierEdge(ReaderWay way) {
+        List<Map<String, Object>> nodeTags = way.getTag("node_tags", Collections.emptyList());
+        // a barrier edge has the restriction in both nodes and the tags are the same
+        return way.hasTag("gh:barrier_edge") && nodeTags.get(0).containsKey("ford");
     }
 }
