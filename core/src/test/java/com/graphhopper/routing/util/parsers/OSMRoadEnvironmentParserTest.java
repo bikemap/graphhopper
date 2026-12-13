@@ -23,6 +23,9 @@ import com.graphhopper.routing.ev.*;
 import com.graphhopper.storage.IntsRef;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class OSMRoadEnvironmentParserTest {
@@ -46,6 +49,20 @@ class OSMRoadEnvironmentParserTest {
         parser.handleWayTags(edgeId, edgeIntAccess = new ArrayEdgeIntAccess(1), way, new IntsRef(2));
         roadEnvironment = roadEnvironmentEnc.getEnum(false, edgeId, edgeIntAccess);
         assertEquals(RoadEnvironment.FERRY, roadEnvironment);
+    }
+
+    @Test
+    void fordNodeOnCycleway() {
+        EnumEncodedValue<RoadEnvironment> roadEnvironmentEnc = RoadEnvironment.create();
+        roadEnvironmentEnc.init(new EncodedValue.InitializerConfig());
+        EdgeIntAccess edgeIntAccess = new ArrayEdgeIntAccess(1);
+        ReaderWay way = new ReaderWay(0);
+        way.setTag("highway", "path");
+        way.setTag("bicycle", "yes");
+        way.setTag("gh:barrier_edge", true);
+        way.setTag("node_tags", List.of(Map.of("ford", "yes"), Map.of()));
+        new OSMRoadEnvironmentParser(roadEnvironmentEnc).handleWayTags(0, edgeIntAccess, way, new IntsRef(2));
+        assertEquals(RoadEnvironment.FORD, roadEnvironmentEnc.getEnum(false, 0, edgeIntAccess));
     }
 
 }
