@@ -127,7 +127,7 @@ public class RouteResourceTest {
                 "point=42.510071,1.548128&point=42.510071,1.548128").request().get(JsonNode.class);
         JsonNode path = json.get("paths").get(0);
         assertEquals(0, path.get("distance").asDouble(), 0.001);
-        assertEquals("[1.548191,42.510033,1.548191,42.510033]", path.get("bbox").toString());
+        assertEquals("[1.5481909,42.5100328,1.5481909,42.5100328]", path.get("bbox").toString());
     }
 
     @Test
@@ -221,7 +221,7 @@ public class RouteResourceTest {
         JsonNode json = clientTarget(app, "/route?profile=my_car&" +
                 "point=42.554851234,1.536198&point=42.510071,1.548128&points_encoded=false").request().get(JsonNode.class);
         JsonNode cson = json.get("paths").get(0).get("points");
-        assertTrue(cson.toString().contains("[1.536374,42.554839]"), "unexpected precision!");
+        assertTrue(cson.toString().contains("[1.5363744,42.5548393]"), "unexpected precision!");
     }
 
     @Test
