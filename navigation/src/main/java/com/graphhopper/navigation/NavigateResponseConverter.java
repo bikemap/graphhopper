@@ -20,9 +20,12 @@ package com.graphhopper.navigation;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.graphhopper.GHRequest;
 import com.graphhopper.GHResponse;
 import com.graphhopper.ResponsePath;
 import com.graphhopper.jackson.ResponsePathSerializer;
+import com.graphhopper.routing.ev.Country;
+import com.graphhopper.routing.ev.EncodedValueLookup;
 import com.graphhopper.routing.ev.MaxSpeed;
 import com.graphhopper.util.*;
 import com.graphhopper.util.details.IntersectionValues;
@@ -47,6 +50,19 @@ enum ManeuverType {
 public class NavigateResponseConverter {
     private static final Logger LOGGER = LoggerFactory.getLogger(NavigateResponseConverter.class);
     private static final int VOICE_INSTRUCTION_MERGE_TRESHHOLD = 100;
+    private static final Set<String> LEFT_HAND_TRAFFIC_COUNTRIES = Arrays.stream(Country.values())
+            .filter(country -> !country.isRightHandTraffic()).map(Country::getAlpha3).collect(Collectors.toSet());
+
+    /**
+     * The driving side depends on the country of the road. If the graph does not contain it the side is always "right".
+     */
+    public static void requestCountry(GHRequest request, EncodedValueLookup lookup) {
+        if (!lookup.hasEncodedValue(Country.KEY) || request.getPathDetails().contains(Country.KEY))
+            return;
+        List<String> pathDetails = new ArrayList<>(request.getPathDetails());
+        pathDetails.add(Country.KEY);
+        request.setPathDetails(pathDetails);
+    }
 
     /**
      * Converts a GHResponse into a json that follows the Mapbox API specification
@@ -103,6 +119,7 @@ public class NavigateResponseConverter {
 
         Map<String, List<PathDetail>> pathDetails = path.getPathDetails();
         List<PathDetail> intersectionDetails = pathDetails.getOrDefault(INTERSECTION, Collections.emptyList());
+        List<PathDetail> countryDetails = pathDetails.getOrDefault(Country.KEY, Collections.emptyList());
 
         ObjectNode annotation = null;
         ArrayNode maxSpeedArray = null;
@@ -137,6 +154,7 @@ public class NavigateResponseConverter {
                 putAnnotation(maxSpeedArray, pathDetails, pointIndexFrom, pointIndexTo, distanceConfig.unit);
             putInstruction(path.getPoints(), instructions, i, locale, translationMap, stepJson,
                     maneuverType, distanceConfig, intersectionDetails, pointIndexFrom, pointIndexTo);
+            stepJson.put("driving_side", getDrivingSide(countryDetails, pointIndexFrom));
             pointIndexFrom = pointIndexTo;
             time += instruction.getTime();
             distance += instruction.getDistance();
@@ -163,6 +181,16 @@ public class NavigateResponseConverter {
         pathJson.put("duration", convertToSeconds(path.getTime()));
         pathJson.put("distance", Helper.round(path.getDistance(), 1));
         pathJson.put("voiceLocale", locale.toLanguageTag());
+    }
+
+    private static String getDrivingSide(List<PathDetail> countryDetails, int pointIndex) {
+        String drivingSide = "right";
+        for (PathDetail countryDetail : countryDetails) {
+            if (countryDetail.getFirst() > pointIndex)
+                break;
+            drivingSide = LEFT_HAND_TRAFFIC_COUNTRIES.contains(countryDetail.getValue()) ? "left" : "right";
+        }
+        return drivingSide;
     }
 
     private static void putAnnotation(ArrayNode maxSpeedArray, Map<String, List<PathDetail>> pathDetails,
@@ -413,8 +441,6 @@ public class NavigateResponseConverter {
                 intersection.put("out", (int) intersectionValue.get("out"));
             }
         }
-
-        stepJson.put("driving_side", "right");
 
         // Does not include elevation
         stepJson.put("geometry", ResponsePathSerializer.encodePolyline(pointList, false, 1e6));

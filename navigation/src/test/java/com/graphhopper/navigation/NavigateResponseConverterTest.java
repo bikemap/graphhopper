@@ -12,15 +12,23 @@ import com.graphhopper.util.Helper;
 import com.graphhopper.util.Parameters;
 import com.graphhopper.util.PointList;
 import com.graphhopper.util.TranslationMap;
+import com.graphhopper.util.details.PathDetail;
 import com.graphhopper.util.shapes.GHPoint;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -121,6 +129,49 @@ public class NavigateResponseConverterTest {
         JsonNode waypointLoc = waypointsJson.get(0).get("location");
         assertEquals(1.536198, waypointLoc.get(0).asDouble(), .001);
 
+    }
+
+    @Test
+    public void drivingSideOfTheCountry(@TempDir Path tempDir) throws IOException {
+        Path osm = Files.writeString(tempDir.resolve("london.osm"), "<osm version='0.6'>" +
+                "<node id='1' lat='51.5000' lon='-0.0800'/><node id='2' lat='51.5010' lon='-0.0800'/><node id='3' lat='51.5010' lon='-0.0780'/>" +
+                "<way id='1'><nd ref='1'/><nd ref='2'/><tag k='highway' v='residential'/><tag k='name' v='A'/></way>" +
+                "<way id='2'><nd ref='2'/><nd ref='3'/><tag k='highway' v='residential'/><tag k='name' v='B'/></way></osm>");
+        GraphHopper london = new GraphHopper().setOSMFile(osm.toString()).setGraphHopperLocation(tempDir.resolve("gh").toString())
+                .setMinNetworkSize(0).setEncodedValuesString("car_access, car_average_speed, country")
+                .setProfiles(TestProfiles.accessAndSpeed(profile, "car")).importOrLoad();
+        GHRequest request = new GHRequest(51.5000, -0.0800, 51.5010, -0.0780).setProfile(profile);
+        NavigateResponseConverter.requestCountry(request, london.getEncodingManager());
+
+        ObjectNode json = NavigateResponseConverter.convertFromGHResponse(london.route(request), trMap, Locale.ENGLISH, distanceConfig);
+        assertEquals(List.of("left", "left"), json.findValuesAsText("driving_side"));
+        london.close();
+    }
+
+    @Test
+    public void drivingSideChangesAtTheBorder() {
+        GHResponse rsp = hopper.route(new GHRequest(42.554851, 1.536198, 42.510071, 1.548128).setProfile(profile));
+        PathDetail left = new PathDetail("GBR");
+        left.setFirst(0);
+        left.setLast(100);
+        PathDetail right = new PathDetail("FRA");
+        right.setFirst(100);
+        right.setLast(rsp.getBest().getPoints().size() - 1);
+        rsp.getBest().addPathDetails(Map.of("country", List.of(left, right)));
+
+        ObjectNode json = NavigateResponseConverter.convertFromGHResponse(rsp, trMap, Locale.ENGLISH, distanceConfig);
+        List<String> sides = json.findValuesAsText("driving_side");
+        assertEquals("left", sides.get(0));
+        assertEquals("right", sides.get(sides.size() - 1));
+    }
+
+    @Test
+    public void drivingSideWithoutCountryInTheGraph() {
+        GHRequest request = new GHRequest(42.554851, 1.536198, 42.510071, 1.548128).setProfile(profile);
+        NavigateResponseConverter.requestCountry(request, hopper.getEncodingManager());
+
+        ObjectNode json = NavigateResponseConverter.convertFromGHResponse(hopper.route(request), trMap, Locale.ENGLISH, distanceConfig);
+        assertEquals(Set.of("right"), Set.copyOf(json.findValuesAsText("driving_side")));
     }
 
     @Test
