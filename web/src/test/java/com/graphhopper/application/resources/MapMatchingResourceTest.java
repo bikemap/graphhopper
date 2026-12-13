@@ -122,6 +122,24 @@ public class MapMatchingResourceTest {
         }
     }
 
+    @Test
+    public void testTimeout() {
+        // negative, so that the time is over before the first step
+        try (Response response = clientTarget(app, "/match?profile=fast_car&timeout_ms=-1")
+                .request()
+                .post(Entity.xml(getClass().getResourceAsStream("/tour2-with-loop.gpx")))) {
+            assertEquals(400, response.getStatus());
+            String message = response.readEntity(JsonNode.class).get("message").asText();
+            assertTrue(message.startsWith("Sequence is broken for submitted track at time step 0 of "), message);
+            assertTrue(message.endsWith("The match took longer than -1 ms."), message);
+        }
+        try (Response response = clientTarget(app, "/match?profile=fast_car&timeout_ms=60000")
+                .request()
+                .post(Entity.xml(getClass().getResourceAsStream("/tour2-with-loop.gpx")))) {
+            assertEquals(200, response.getStatus());
+        }
+    }
+
     private LineString readWktLineString(String wkt) {
         WKTReader wktReader = new WKTReader();
         LineString expectedGeometry = null;
