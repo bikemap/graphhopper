@@ -207,13 +207,16 @@ public class RouteResource {
         request.setProfile(profileResolver.resolveProfile(profileResolverHints));
         removeLegacyParameters(request.getHints());
 
+        String responseType = request.getHints().getString("type", "json");
+        if (responseType.equals("mapbox"))
+            NavigateResponseConverter.requestCountry(request, graphHopper.getEncodingManager());
+
         GHResponse ghResponse = graphHopper.route(request);
         boolean instructions = request.getHints().getBool(INSTRUCTIONS, true);
         boolean enableElevation = request.getHints().getBool("elevation", false);
         boolean calcPoints = request.getHints().getBool(CALC_POINTS, true);
         boolean pointsEncoded = request.getHints().getBool("points_encoded", true);
         double pointsEncodedMultiplier = request.getHints().getDouble("points_encoded_multiplier", 1e5);
-        String responseType = request.getHints().getString("type", "json");
 
         double took = sw.stop().getMillisDouble();
         String infoStr = httpReq.getRemoteAddr() + " " + httpReq.getLocale() + " " + httpReq.getHeader("User-Agent");

@@ -149,6 +149,14 @@ public class RouteResourceTest {
     }
 
     @Test
+    public void testMapboxResponseOfRouteEndpoint() {
+        String jsonStr = "{ \"profile\": \"my_car\", \"type\": \"mapbox\", \"points\": [[1.536198,42.554851], [1.548128, 42.510071]] }";
+        JsonNode json = clientTarget(app, "/route").request().post(Entity.json(jsonStr), JsonNode.class);
+        assertEquals("Ok", json.get("code").asText());
+        assertEquals(Set.of("right"), Set.copyOf(json.findValuesAsText("driving_side")));
+    }
+
+    @Test
     public void testBasicNavigationQuery() {
         JsonNode json = clientTarget(app, "/navigate/directions/v5/gh/driving/1.537174,42.507145;1.539116,42.511368?" +
                 "access_token=pk.my_api_key&alternatives=true&geometries=polyline6&overview=full&steps=true&continue_straight=true&" +

@@ -190,6 +190,7 @@ public class NavigateResource {
             else
                 request.setPathDetails(List.of(INTERSECTION));
         }
+        NavigateResponseConverter.requestCountry(request, graphHopper.getEncodingManager());
 
         GHResponse ghResponse = graphHopper.route(request);
 
@@ -235,6 +236,7 @@ public class NavigateResource {
                 putHint(CALC_POINTS, true).
                 putHint(INSTRUCTIONS, enableInstructions).
                 putHint(WAY_POINT_MAX_DISTANCE, minPathPrecision);
+        NavigateResponseConverter.requestCountry(request, graphHopper.getEncodingManager());
 
         if (requestPoints.size() > 2 || !headings.isEmpty()) {
             request.putHint(Parameters.CH.DISABLE, true).
