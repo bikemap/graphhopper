@@ -267,9 +267,10 @@ public class RouteResourceTest {
         assertFalse((Boolean) rsp.getBest().getPathDetails().get(RoadClassLink.KEY).get(0).getValue());
 
         List<PathDetail> roadEnvList = rsp.getBest().getPathDetails().get(RoadEnvironment.KEY);
-        assertEquals(10, roadEnvList.size());
+        assertEquals(11, roadEnvList.size());
         assertEquals("road", roadEnvList.get(0).getValue());
         assertEquals("tunnel", roadEnvList.get(6).getValue());
+        assertEquals("bicycle_yes", roadEnvList.get(10).getValue());
     }
 
     @Test
