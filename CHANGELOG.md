@@ -1,5 +1,6 @@
 ### 12.0 [not yet released]
 
+- artificial tag way_distance does no longer include the elevation => renamed to way_distance_2d
 
 
 ### 11.0 [14 Oct 2025]
