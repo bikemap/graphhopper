@@ -71,6 +71,7 @@ public class MapMatching {
     private final LocationIndexTree locationIndex;
     private double measurementErrorSigma = 10.0;
     private double transitionProbabilityBeta = 2.0;
+    private long timeoutMillis = Long.MAX_VALUE;
     private final DistanceCalc distanceCalc = new DistancePlaneProjection();
     private QueryGraph queryGraph;
 
@@ -130,16 +131,16 @@ public class MapMatching {
             }
 
             @Override
-            public List<Path> calcPaths(QueryGraph queryGraph, int fromNode, int fromOutEdge, int[] toNodes, int[] toInEdges) {
+            public List<Path> calcPaths(QueryGraph queryGraph, int fromNode, int fromOutEdge, int[] toNodes, int[] toInEdges, long finishTimeMillis) {
                 assert (toNodes.length == toInEdges.length);
                 List<Path> result = new ArrayList<>();
                 for (int i = 0; i < toNodes.length; i++) {
-                    result.add(calcOnePath(queryGraph, fromNode, toNodes[i], fromOutEdge, toInEdges[i]));
+                    result.add(calcOnePath(queryGraph, fromNode, toNodes[i], fromOutEdge, toInEdges[i], finishTimeMillis));
                 }
                 return result;
             }
 
-            private Path calcOnePath(QueryGraph queryGraph, int fromNode, int toNode, int fromOutEdge, int toInEdge) {
+            private Path calcOnePath(QueryGraph queryGraph, int fromNode, int toNode, int fromOutEdge, int toInEdge, long finishTimeMillis) {
                 Weighting queryGraphWeighting = queryGraph.wrapWeighting(weighting);
                 if (landmarks != null) {
                     AStarBidirection aStarBidirection = new AStarBidirection(queryGraph, queryGraphWeighting, TraversalMode.EDGE_BASED) {
@@ -152,6 +153,7 @@ public class MapMatching {
                     LMApproximator lmApproximator = LMApproximator.forLandmarks(queryGraph, queryGraphWeighting, landmarks, activeLM);
                     aStarBidirection.setApproximation(lmApproximator);
                     aStarBidirection.setMaxVisitedNodes(maxVisitedNodes);
+                    aStarBidirection.setTimeoutMillis(finishTimeMillis - System.currentTimeMillis());
                     return aStarBidirection.calcPath(fromNode, toNode, fromOutEdge, toInEdge);
                 } else {
                     DijkstraBidirectionRef dijkstraBidirectionRef = new DijkstraBidirectionRef(queryGraph, queryGraphWeighting, TraversalMode.EDGE_BASED) {
@@ -161,6 +163,7 @@ public class MapMatching {
                         }
                     };
                     dijkstraBidirectionRef.setMaxVisitedNodes(maxVisitedNodes);
+                    dijkstraBidirectionRef.setTimeoutMillis(finishTimeMillis - System.currentTimeMillis());
                     return dijkstraBidirectionRef.calcPath(fromNode, toNode, fromOutEdge, toInEdge);
                 }
             }
@@ -195,7 +198,16 @@ public class MapMatching {
         this.measurementErrorSigma = measurementErrorSigma;
     }
 
+    /**
+     * Limits how long {@link #match} may take. If the track is not matched by then, it throws an IllegalArgumentException.
+     */
+    public void setTimeoutMillis(long timeoutMillis) {
+        this.timeoutMillis = timeoutMillis;
+    }
+
     public MatchResult match(List<Observation> observations) {
+        long now = System.currentTimeMillis();
+        long finishTimeMillis = timeoutMillis < Long.MAX_VALUE - now ? now + timeoutMillis : Long.MAX_VALUE;
         List<Observation> filteredObservations = filterObservations(observations);
         statistics.put("filteredObservations", filteredObservations.size());
 
@@ -214,7 +226,7 @@ public class MapMatching {
         List<ObservationWithCandidateStates> timeSteps = createTimeSteps(filteredObservations, snapsPerObservation);
 
         // Compute the most likely sequence of map matching candidates:
-        List<SequenceState<State, Observation, Path>> seq = computeViterbiSequence(timeSteps);
+        List<SequenceState<State, Observation, Path>> seq = computeViterbiSequence(timeSteps, finishTimeMillis);
         statistics.put("transitionDistances", seq.stream().filter(s -> s.transitionDescriptor != null).mapToLong(s -> Math.round(s.transitionDescriptor.getDistance())).toArray());
         statistics.put("visitedNodes", router.getVisitedNodes());
         statistics.put("snapDistanceRanks", IntStream.range(0, seq.size()).map(i -> snapsPerObservation.get(i).indexOf(seq.get(i).state.getSnap())).toArray());
@@ -379,7 +391,7 @@ public class MapMatching {
         double minusLogProbability;
     }
 
-    private List<SequenceState<State, Observation, Path>> computeViterbiSequence(List<ObservationWithCandidateStates> timeSteps) {
+    private List<SequenceState<State, Observation, Path>> computeViterbiSequence(List<ObservationWithCandidateStates> timeSteps, long finishTimeMillis) {
         if (timeSteps.isEmpty()) {
             return Collections.emptyList();
         }
@@ -415,7 +427,11 @@ public class MapMatching {
             int fromOutEdge = from.isOnDirectedEdge() ? from.getOutgoingVirtualEdge().getEdge() : EdgeIterator.ANY_EDGE;
             int[] toNodes = nextTimeStep.candidates.stream().mapToInt(c -> c.getSnap().getClosestNode()).toArray();
             int[] toInEdges = nextTimeStep.candidates.stream().mapToInt(to -> to.isOnDirectedEdge() ? to.getIncomingVirtualEdge().getEdge() : EdgeIterator.ANY_EDGE).toArray();
-            List<Path> paths = router.calcPaths(queryGraph, fromNode, fromOutEdge, toNodes, toInEdges);
+            List<Path> paths = router.calcPaths(queryGraph, fromNode, fromOutEdge, toNodes, toInEdges, finishTimeMillis);
+            // Clients take "Sequence is broken" as final. They would send the same track again for any other message.
+            if (System.currentTimeMillis() > finishTimeMillis)
+                throw new IllegalArgumentException("Sequence is broken for submitted track at time step " + qe.timeStep
+                        + " of " + timeSteps.size() + ". The match took longer than " + timeoutMillis + " ms.");
             for (int i = 0; i < nextTimeStep.candidates.size(); i++) {
                 State to = nextTimeStep.candidates.get(i);
                 Path path = paths.get(i);
@@ -567,7 +583,10 @@ public class MapMatching {
     public interface Router {
         EdgeFilter getSnapFilter();
 
-        List<Path> calcPaths(QueryGraph queryGraph, int fromNode, int fromOutEdge, int[] toNodes, int[] toInEdges);
+        /**
+         * @param finishTimeMillis paths that are not found by this time (System.currentTimeMillis) count as not found
+         */
+        List<Path> calcPaths(QueryGraph queryGraph, int fromNode, int fromOutEdge, int[] toNodes, int[] toInEdges, long finishTimeMillis);
 
         Weighting getWeighting();
 

@@ -128,6 +128,9 @@ public class MapMatchingResource {
 
         MapMatching matching = new MapMatching(graphHopper.getBaseGraph(), (LocationIndexTree) graphHopper.getLocationIndex(), mapMatchingRouterFactory.createMapMatchingRouter(hints));
         matching.setMeasurementErrorSigma(gpsAccuracy);
+        // as for /route: the smaller of the requested timeout and routing.timeout_ms
+        long maxTimeoutMillis = graphHopper.getRouterConfig().getTimeoutMillis();
+        matching.setTimeoutMillis(Math.min(maxTimeoutMillis, hints.getLong(Parameters.Routing.TIMEOUT_MS, maxTimeoutMillis)));
 
         List<Observation> measurements = GpxConversions.getEntries(gpx.trk.get(0));
         MatchResult matchResult = matching.match(measurements);
