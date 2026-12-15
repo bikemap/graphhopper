@@ -21,12 +21,19 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+import java.util.stream.Stream;
+
 /**
  * This class allows to store distinct values via an enum. I.e. it stores just the indices
  */
 public final class EnumEncodedValue<E extends Enum> extends IntEncodedValueImpl {
     @JsonIgnore
-    private final E[] arr;
+    private E[] arr;
+    @JsonIgnore
+    private int[] indexByOrdinal;
     // needed for Jackson
     private final Class<E> enumType;
 
@@ -37,7 +44,7 @@ public final class EnumEncodedValue<E extends Enum> extends IntEncodedValueImpl 
     public EnumEncodedValue(String name, Class<E> enumType, boolean storeTwoDirections) {
         super(name, 32 - Integer.numberOfLeadingZeros(enumType.getEnumConstants().length - 1), storeTwoDirections);
         this.enumType = enumType;
-        arr = enumType.getEnumConstants();
+        setOrder(enumType.getEnumConstants());
     }
 
     @JsonCreator(mode = JsonCreator.Mode.PROPERTIES)
@@ -58,7 +65,33 @@ public final class EnumEncodedValue<E extends Enum> extends IntEncodedValueImpl 
         // we need this constructor for Jackson
         super(name, bits, minStorableValue, maxStorableValue, maxValue, negateReverseDirection, storeTwoDirections, fwdDataIndex, bwdDataIndex, fwdShift, bwdShift, fwdMask, bwdMask);
         this.enumType = enumType;
-        arr = enumType.getEnumConstants();
+        setOrder(enumType.getEnumConstants());
+    }
+
+    private void setOrder(E[] constants) {
+        arr = constants;
+        indexByOrdinal = new int[constants.length];
+        for (int i = 0; i < constants.length; i++)
+            indexByOrdinal[constants[i].ordinal()] = i;
+    }
+
+    /**
+     * A graph contains only the indices. If constants were inserted or moved after the import, the index has to be
+     * looked up in the order that was used for the import.
+     */
+    public void setStoredOrder(List<String> names) {
+        List<String> current = Stream.of(enumType.getEnumConstants()).map(Enum::name).toList();
+        if (!current.containsAll(names))
+            throw new IllegalStateException("The graph contains values of '" + getName() + "' that this GraphHopper version does not know. " +
+                    "Use the version the graph was imported with or run a new import. Graph: " + names + ", version: " + current);
+        E[] constants = enumType.getEnumConstants();
+        // constants that did not exist at import time go last, the graph cannot contain them
+        Arrays.sort(constants, Comparator.comparingInt(c -> names.contains(c.name()) ? names.indexOf(c.name()) : names.size()));
+        setOrder(constants);
+    }
+
+    public List<String> getStoredOrder() {
+        return Stream.of(arr).map(Enum::name).toList();
     }
 
     public Class<E> getEnumType() {
@@ -70,8 +103,7 @@ public final class EnumEncodedValue<E extends Enum> extends IntEncodedValueImpl 
     }
 
     public final void setEnum(boolean reverse, int edgeId, EdgeIntAccess edgeIntAccess, E value) {
-        int intValue = value.ordinal();
-        super.setInt(reverse, edgeId, edgeIntAccess, intValue);
+        super.setInt(reverse, edgeId, edgeIntAccess, indexByOrdinal[value.ordinal()]);
     }
 
     public final E getEnum(boolean reverse, int edgeId, EdgeIntAccess edgeIntAccess) {
