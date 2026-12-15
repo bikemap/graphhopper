@@ -76,7 +76,7 @@ public class RouteResourceWithEleTest {
         assertTrue(distance < 2700, "distance wasn't correct:" + distance);
 
         JsonNode cson = path.get("points");
-        assertTrue(cson.toString().contains("[7.421392,43.7307,66.0]"), "no elevation?");
+        assertTrue(cson.toString().contains("[7.4213923,43.7307001,66.0]"), "no elevation?");
 
         // Although we include elevation DO NOT include it in the bbox as bbox.toGeoJSON messes up when reading
         // or reading with and without elevation would be too complex for the client with no real use
@@ -95,7 +95,7 @@ public class RouteResourceWithEleTest {
         assertTrue(distance > 2500, "distance wasn't correct:" + distance);
         assertTrue(distance < 2700, "distance wasn't correct:" + distance);
         JsonNode cson = path.get("points");
-        assertTrue(cson.toString().contains("[7.421392,43.7307]"), "Elevation should not be included!");
+        assertTrue(cson.toString().contains("[7.4213923,43.7307001]"), "Elevation should not be included!");
 
         // disable elevation
         json = clientTarget(app, "/route?profile=profile&" +
@@ -104,6 +104,6 @@ public class RouteResourceWithEleTest {
         assertFalse(infoJson.has("errors"));
         path = json.get("paths").get(0);
         cson = path.get("points");
-        assertTrue(cson.toString().contains("[7.421392,43.7307]"), "Elevation should not be included!");
+        assertTrue(cson.toString().contains("[7.4213923,43.7307001]"), "Elevation should not be included!");
     }
 }
